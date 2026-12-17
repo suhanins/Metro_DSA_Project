@@ -1,0 +1,193 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Namma Metro Smart Kiosk</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#edf2f7;color:#172033}
+header{background:#142b4a;color:white;text-align:center;padding:25px}
+header h1{margin:0;font-size:30px}
+header p{color:#d5e4f5;margin:8px 0 0}
+main{max-width:850px;margin:30px auto;padding:15px}
+.panel{background:white;padding:25px;border-radius:15px;box-shadow:0 5px 22px #0001}
+h2{margin-top:0}
+label{display:block;font-weight:bold;margin:18px 0 8px}
+select,button{width:100%;padding:14px;border:1px solid #ccd5e0;border-radius:8px;font-size:16px}
+button{background:#1769aa;color:white;border:0;font-weight:bold;margin-top:20px;cursor:pointer}
+button:hover{background:#105487}
+#status{color:#526176;margin-top:15px}
+#result{display:none;margin-top:25px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:15px 0}
+.stat{background:#f0f5fa;padding:15px;border-radius:9px;text-align:center}
+.stat strong{display:block;font-size:22px;margin-top:8px}
+.route{border-left:4px solid #1769aa;padding-left:18px;margin:20px 0}
+.stop{padding:12px 0;border-bottom:1px solid #e5eaf0}
+.stop strong{display:block}
+.line{font-size:13px;color:#1769aa;margin-top:5px}
+.change{color:#b45309;font-weight:bold;font-size:13px;margin-top:5px}
+.farebox{background:#edf8f1;padding:18px;border-radius:10px}
+.fare{font-size:30px;font-weight:bold;color:#087443}
+.note{font-size:13px;color:#667085;line-height:1.5}
+footer{text-align:center;color:#697586;padding:20px;font-size:13px}
+@media(max-width:600px){.stats{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<header>
+<h1>NAMMA METRO</h1>
+<p>Smart Passenger Route & Fare Information Kiosk</p>
+</header>
+
+<main>
+<section class="panel">
+<h2>Where would you like to go?</h2>
+
+<label for="from">Starting Station</label>
+<select id="from"><option>Loading stations...</option></select>
+
+<label for="to">Destination Station</label>
+<select id="to"><option>Loading stations...</option></select>
+
+<button id="find">FIND MY ROUTE</button>
+<p id="status">Connecting to metro route engine...</p>
+
+<div id="result">
+<h2>Your Journey</h2>
+
+<div class="stats">
+<div class="stat">Distance<strong id="distance">-</strong></div>
+<div class="stat">Estimated time<strong id="time">-</strong></div>
+<div class="stat">Line changes<strong id="changes">-</strong></div>
+</div>
+
+<h3>Station-by-station route</h3>
+<div class="route" id="route"></div>
+
+<div class="farebox">
+<h3>Estimated Fare</h3>
+<div class="fare" id="fare">-</div>
+</div>
+
+<p class="note">
+Academic demonstration only. Station connections, distances,
+travel times and fare values are illustrative sample data,
+not official BMRCL information.
+</p>
+</div>
+</section>
+</main>
+
+<footer>Bengaluru Metro Academic Prototype</footer>
+
+<script>
+const API="/api";
+const fromBox=document.getElementById("from");
+const toBox=document.getElementById("to");
+const statusBox=document.getElementById("status");
+const result=document.getElementById("result");
+
+async function loadStations(){
+    try{
+        const response=await fetch(API+"/stations");
+        if(!response.ok) throw new Error("Server error");
+        const data=await response.json();
+
+        fromBox.innerHTML="";
+        toBox.innerHTML="";
+
+        data.stations.forEach(s=>{
+            const a=document.createElement("option");
+            a.value=s.name;
+            a.textContent=s.name+" ("+s.lines+")";
+            fromBox.appendChild(a);
+
+            const b=document.createElement("option");
+            b.value=s.name;
+            b.textContent=s.name+" ("+s.lines+")";
+            toBox.appendChild(b);
+        });
+
+        fromBox.value="Majestic";
+        toBox.value="Indiranagar";
+        statusBox.textContent="Station list loaded. Select your journey.";
+    }catch(e){
+        statusBox.textContent="Cannot connect to C engine. Check the server.";
+    }
+}
+
+async function findRoute(){
+    const from=fromBox.value;
+    const to=toBox.value;
+
+    if(!from || !to || from===to){
+        statusBox.textContent="Select two different stations.";
+        result.style.display="none";
+        return;
+    }
+
+    statusBox.textContent="Finding your best route...";
+    result.style.display="none";
+
+    try{
+        const url=API+"/route?from="+encodeURIComponent(from)+
+                  "&to="+encodeURIComponent(to);
+        const response=await fetch(url);
+        const data=await response.json();
+
+        if(!data.ok){
+            statusBox.textContent=data.message;
+            return;
+        }
+
+        document.getElementById("distance").textContent=
+            data.distanceKm+" km";
+        document.getElementById("time").textContent=
+            data.estimatedMinutes+" min";
+        document.getElementById("changes").textContent=
+            data.lineChanges;
+        document.getElementById("fare").textContent=
+            "₹"+data.estimatedFare;
+
+        const route=document.getElementById("route");
+        route.innerHTML="";
+
+        data.path.forEach((s,i)=>{
+            const item=document.createElement("div");
+            item.className="stop";
+
+            const name=document.createElement("strong");
+            name.textContent=(i+1)+". "+s.name;
+            item.appendChild(name);
+
+            if(s.line){
+                const line=document.createElement("div");
+                line.className="line";
+                line.textContent=s.line+" Line";
+                item.appendChild(line);
+            }
+
+            if(s.change){
+                const change=document.createElement("div");
+                change.className="change";
+                change.textContent="Change line at this station";
+                item.appendChild(change);
+            }
+            route.appendChild(item);
+        });
+
+        statusBox.textContent="Route found successfully.";
+        result.style.display="block";
+    }catch(e){
+        statusBox.textContent="Unable to calculate route. Check the C server.";
+    }
+}
+
+document.getElementById("find").addEventListener("click",findRoute);
+loadStations();
+</script>
+</body>
+</html>
